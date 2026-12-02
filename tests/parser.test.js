@@ -12,8 +12,9 @@ describe('parser', () => {
     const raw = loadFixture('sample-input.json');
     const result = parseInput(raw);
 
-    assert.strictEqual(result.modelName, 'Opus 4.6');
-    assert.strictEqual(result.branch, 'main');
+    assert.strictEqual(result.modelName, 'Opus 5.5');
+    // No worktree object outside --worktree sessions; cli.js asks git instead.
+    assert.strictEqual(result.branch, null);
     assert.strictEqual(result.contextPercent, 78.5);
     assert.strictEqual(result.contextWindowSize, 200000);
     assert.strictEqual(result.fiveHourPercent, 32.5);
@@ -43,12 +44,12 @@ describe('parser', () => {
     assert.strictEqual(result.fiveHourPercent, null);
   });
 
-  it('handles missing worktree/branch', () => {
+  it('reads branch from worktree.branch in a worktree session', () => {
     const raw = loadFixture('sample-input.json');
-    raw.worktree = null;
+    raw.worktree = { name: 'feat-auth', path: '/tmp', branch: 'worktree-feat-auth' };
     const result = parseInput(raw);
 
-    assert.strictEqual(result.branch, null);
+    assert.strictEqual(result.branch, 'worktree-feat-auth');
   });
 
   it('handles completely empty object', () => {
@@ -68,9 +69,9 @@ describe('parser', () => {
     assert.strictEqual(result.sessionName, 'feat-auth');
   });
 
-  it('falls back to project_dir basename when worktree.name is null', () => {
+  it('falls back to project_dir basename outside a worktree session', () => {
     const raw = loadFixture('sample-input.json');
-    // fixture has worktree.name = null and project_dir = /Users/test/project
+    // fixture has no worktree object and project_dir = /Users/test/project
     const result = parseInput(raw);
     assert.strictEqual(result.sessionName, 'project');
   });

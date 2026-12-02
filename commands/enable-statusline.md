@@ -28,13 +28,13 @@ Steps:
 3. Merge in the following, **without removing or overwriting other keys** (real JSON merge), substituting the real `CLI_PATH`:
 
    ```json
-   { "statusLine": { "type": "command", "command": "node CLI_PATH" } }
+   { "statusLine": { "type": "command", "command": "node CLI_PATH", "padding": 0, "refreshInterval": 60 } }
    ```
 
    If a `statusLine` key already exists, show the user its current value and ask before replacing it.
 
 4. Write the whole file back as valid JSON.
 
-5. Tell the user to **restart Claude Code** so it re-reads settings, and note that a [Powerline-compatible font](https://github.com/powerline/fonts) is required for the arrow glyphs.
+5. Tell the user the status line appears as soon as the file is saved (Claude Code reloads settings automatically; no restart needed), and note that a [Powerline-compatible font](https://github.com/powerline/fonts) is required for the arrow glyphs.
 
 Note: the path is tied to the installed plugin version, so re-run this command after updating the plugin. To customize the status line, create `~/.claude/claude-cli-plugin-usage.json` — see the plugin README for the schema.

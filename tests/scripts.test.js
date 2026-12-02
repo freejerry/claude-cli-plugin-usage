@@ -26,6 +26,7 @@ describe('postinstall / preuninstall', () => {
         type: 'command',
         command: 'claude-cli-plugin-usage',
         padding: 0,
+        refreshInterval: 60,
       });
     });
 
@@ -38,6 +39,7 @@ describe('postinstall / preuninstall', () => {
         type: 'command',
         command: 'claude-cli-plugin-usage',
         padding: 0,
+        refreshInterval: 60,
       });
     });
 
@@ -84,5 +86,15 @@ describe('postinstall / preuninstall', () => {
     it('does nothing if settings file does not exist', () => {
       assert.doesNotThrow(() => removeSettings(settingsPath));
     });
+  });
+});
+
+describe('plugin manifest', () => {
+  // The plugin manifest's version pins what /plugin installs, so a release
+  // that bumps only package.json never reaches plugin users.
+  it('has the same version as package.json', () => {
+    const root = path.join(__dirname, '..');
+    const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+    assert.strictEqual(read('.claude-plugin/plugin.json').version, read('package.json').version);
   });
 });

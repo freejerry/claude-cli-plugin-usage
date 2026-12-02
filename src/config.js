@@ -16,7 +16,7 @@ const DEFAULT_CONFIG = {
   },
   secondLine: {
     enabled: true,
-    show: ['session', 'resets'],
+    show: ['session', 'plan', 'resets'],
   },
 };
 

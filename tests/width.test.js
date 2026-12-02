@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const { visibleLength, getTerminalWidth } = require('../src/width.js');
+const { visibleLength, getMaxLineWidth } = require('../src/width.js');
 
 describe('width', () => {
   describe('visibleLength', () => {
@@ -25,18 +25,29 @@ describe('width', () => {
     });
   });
 
-  describe('getTerminalWidth', () => {
-    it('falls back to 80 when no columns are set', () => {
+  describe('getMaxLineWidth', () => {
+    const withColumns = (value, fn) => {
+      const savedEnv = process.env.COLUMNS;
       const savedOut = process.stdout.columns;
-      const savedErr = process.stderr.columns;
+      if (value === undefined) delete process.env.COLUMNS;
+      else process.env.COLUMNS = value;
       process.stdout.columns = 0;
-      process.stderr.columns = 0;
       try {
-        assert.strictEqual(getTerminalWidth(), 80);
+        fn();
       } finally {
+        if (savedEnv === undefined) delete process.env.COLUMNS;
+        else process.env.COLUMNS = savedEnv;
         process.stdout.columns = savedOut;
-        process.stderr.columns = savedErr;
       }
+    };
+
+    it('uses COLUMNS minus the 4 columns Claude Code reserves', () => {
+      withColumns('120', () => assert.strictEqual(getMaxLineWidth(), 116));
+    });
+
+    it('falls back to an 80-column terminal when COLUMNS is unset or junk', () => {
+      withColumns(undefined, () => assert.strictEqual(getMaxLineWidth(), 76));
+      withColumns('wide', () => assert.strictEqual(getMaxLineWidth(), 76));
     });
   });
 });

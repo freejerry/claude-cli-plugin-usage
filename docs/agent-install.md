@@ -40,7 +40,7 @@ command -v claude-cli-plugin-usage
 
 ```json
 {
-  "statusLine": { "type": "command", "command": "claude-cli-plugin-usage" }
+  "statusLine": { "type": "command", "command": "claude-cli-plugin-usage", "padding": 0, "refreshInterval": 60 }
 }
 ```
 
@@ -52,21 +52,21 @@ Merge the `statusLine` key into `~/.claude/settings.json` **without clobbering e
 
 ```json
 {
-  "statusLine": { "type": "command", "command": "npx -y claude-cli-plugin-usage" }
+  "statusLine": { "type": "command", "command": "npx -y claude-cli-plugin-usage", "padding": 0, "refreshInterval": 60 }
 }
 ```
 
-Do a real JSON merge (read → set `statusLine` → write). Do not overwrite the file.
+Do a real JSON merge (read → set `statusLine` → write). Do not overwrite the file. `refreshInterval` keeps the reset countdowns ticking while the session is idle.
 
 ## Step 3 — Verify output
 
 Pipe a sample Claude Code status payload to the command; expect two ANSI-colored lines:
 
 ```bash
-echo '{"model":{"display_name":"Opus 4.6"},"worktree":{"branch":"main"},"context_window":{"used_percentage":78,"context_window_size":200000},"rate_limits":{"five_hour":{"used_percentage":32,"resets_at":9999999999},"seven_day":{"used_percentage":15,"resets_at":9999999999}},"workspace":{"project_dir":"/tmp/mvp"}}' | claude-cli-plugin-usage
+echo '{"model":{"display_name":"Opus 5.5"},"context_window":{"used_percentage":78,"context_window_size":200000},"rate_limits":{"five_hour":{"used_percentage":32,"resets_at":9999999999},"seven_day":{"used_percentage":15,"resets_at":9999999999}},"workspace":{"project_dir":"/tmp/mvp"}}' | claude-cli-plugin-usage
 ```
 
-A non-empty line containing `Opus 4.6` and `78%` means it works. If you see `[claude-cli-plugin-usage: parse error]`, the stdin JSON was malformed.
+A non-empty line containing `Opus 5.5` and `78%` means it works. (The git branch segment appears only when `workspace.current_dir` is a git repository.) If you see `[claude-cli-plugin-usage: parse error]`, the stdin JSON was malformed.
 
 ## Step 4 — Optional config
 
@@ -78,14 +78,14 @@ Only if the user wants to customize. Write `~/.claude/claude-cli-plugin-usage.js
   "segments": ["model", "git", "context", "ratelimit"],
   "contextBar": { "width": 10, "thresholds": { "warn": 60, "danger": 80 } },
   "ratelimit": { "thresholds": { "warn": 60, "danger": 80 } },
-  "secondLine": { "enabled": true, "show": ["session", "resets"] }
+  "secondLine": { "enabled": true, "show": ["session", "plan", "resets"] }
 }
 ```
 
 - `theme`: `default` | `minimal` | `solarized`
 - `segments`: order + subset of `model`, `git`, `context`, `ratelimit` (also acts as show/hide)
 - `secondLine.enabled: false` → single-line output
-- `secondLine.show`: subset of `session`, `resets`
+- `secondLine.show`: subset of `session`, `plan`, `resets` (`plan` = subscription name read from Claude Code's `~/.claude.json`; omitted if unavailable)
 
 ## Install as a Claude Code plugin
 
@@ -106,11 +106,11 @@ That command locates the plugin's installed `bin/cli.js` and merges this into `~
 
 ```json
 {
-  "statusLine": { "type": "command", "command": "node /absolute/path/to/plugin/bin/cli.js" }
+  "statusLine": { "type": "command", "command": "node /absolute/path/to/plugin/bin/cli.js", "padding": 0, "refreshInterval": 60 }
 }
 ```
 
-⚠️ Claude Code does **not** expand `${CLAUDE_PLUGIN_ROOT}` inside the `statusLine` field — a literal absolute path must be written, so re-run the command after each plugin update. Restart Claude Code afterwards. Configuration (Step 4) works the same for plugin installs.
+⚠️ Claude Code does **not** expand `${CLAUDE_PLUGIN_ROOT}` inside the `statusLine` field — a literal absolute path must be written, so re-run the command after each plugin update. Claude Code reloads `settings.json` when it is saved, so no restart is needed. Configuration (Step 4) works the same for plugin installs.
 
 To do it by hand instead: find the path with `find ~/.claude/plugins -path '*claude-cli-plugin-usage*/bin/cli.js'` and put `node <that-path>` in the `statusLine.command`.
 
@@ -130,5 +130,5 @@ Plugin install: remove the `statusLine` key from `~/.claude/settings.json`, then
 
 - **No arrows / boxes shown** → terminal needs a [Powerline font](https://github.com/powerline/fonts).
 - **Second line missing** → expected when there's nothing to show (no session name, no rate limits), or `secondLine.enabled` is `false`.
-- **Rate-limit / reset segments absent** → only Pro/Max plans expose `rate_limits`; Free/API won't show them.
-- **Nothing changes in Claude Code** → restart the session so it re-reads `settings.json`.
+- **Rate-limit / reset segments absent** → Claude Code only sends `rate_limits` to Pro / Max / Ultra subscribers, and only after the first response of a session. Each window is sent separately: verified Ultra accounts have no 5-hour limit, so they see `7d` only.
+- **Nothing changes in Claude Code** → settings reload on save, so a restart isn't needed. If the line stays blank, accept the workspace trust dialog for the folder, check that `disableAllHooks` isn't set, and run `claude --debug` to see the command's stderr.

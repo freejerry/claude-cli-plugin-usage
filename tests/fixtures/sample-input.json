@@ -1,21 +1,29 @@
 {
-  "model": {
-    "id": "claude-opus-4-6",
-    "display_name": "Opus 4.6"
-  },
   "session_id": "abc123",
-  "context_window": {
-    "context_window_size": 200000,
-    "used_percentage": 78.5,
-    "remaining_percentage": 21.5,
-    "total_input_tokens": 125000,
-    "total_output_tokens": 32000,
-    "current_usage": {
-      "input_tokens": 5000,
-      "output_tokens": 1200,
-      "cache_creation_input_tokens": 0,
-      "cache_read_input_tokens": 3000
+  "transcript_path": "/Users/test/.claude/projects/-Users-test-project/abc123.jsonl",
+  "cwd": "/Users/test/project",
+  "prompt_id": "550e8400-e29b-41d4-a716-446655440000",
+  "session_name": "Fix login redirect",
+  "effort": {
+    "level": "high"
+  },
+  "model": {
+    "id": "claude-opus-5-5",
+    "display_name": "Opus 5.5"
+  },
+  "workspace": {
+    "current_dir": "/Users/test/project",
+    "project_dir": "/Users/test/project",
+    "added_dirs": [],
+    "repo": {
+      "host": "github.com",
+      "owner": "test",
+      "name": "project"
     }
+  },
+  "version": "2.1.334",
+  "output_style": {
+    "name": "default"
   },
   "cost": {
     "total_cost_usd": 1.23,
@@ -23,6 +31,24 @@
     "total_api_duration_ms": 120000,
     "total_lines_added": 45,
     "total_lines_removed": 12
+  },
+  "context_window": {
+    "total_input_tokens": 157000,
+    "total_output_tokens": 1200,
+    "context_window_size": 200000,
+    "current_usage": {
+      "input_tokens": 5000,
+      "output_tokens": 1200,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 150000
+    },
+    "used_percentage": 78.5,
+    "remaining_percentage": 21.5
+  },
+  "exceeds_200k_tokens": false,
+  "fast_mode": false,
+  "thinking": {
+    "enabled": true
   },
   "rate_limits": {
     "five_hour": {
@@ -33,14 +59,5 @@
       "used_percentage": 15.2,
       "resets_at": 2527632000
     }
-  },
-  "worktree": {
-    "name": null,
-    "path": null,
-    "branch": "main"
-  },
-  "workspace": {
-    "current_dir": "/Users/test/project",
-    "project_dir": "/Users/test/project"
   }
 }

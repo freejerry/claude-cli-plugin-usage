@@ -27,12 +27,13 @@ function visibleLength(str) {
   return len;
 }
 
-function getTerminalWidth() {
-  try {
-    return process.stdout.columns || process.stderr.columns || 80;
-  } catch {
-    return 80;
-  }
+// Widest line Claude Code shows without cutting it off with "…". stdout is a
+// pipe, so Claude Code passes the terminal width in COLUMNS and keeps 4 columns
+// for its own spacing. process.stdout.columns only helps manual runs in a TTY.
+// ponytail: assumes statusLine.padding is 0 (what the installers write);
+// subtract 2×padding here if that ever becomes configurable.
+function getMaxLineWidth() {
+  return (parseInt(process.env.COLUMNS, 10) || process.stdout.columns || 80) - 4;
 }
 
-module.exports = { visibleLength, getTerminalWidth };
+module.exports = { visibleLength, getMaxLineWidth };

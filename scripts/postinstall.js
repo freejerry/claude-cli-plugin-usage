@@ -8,6 +8,8 @@ const STATUSLINE_CONFIG = {
   type: 'command',
   command: 'claude-cli-plugin-usage',
   padding: 0,
+  // The second line is a countdown; without a timer it freezes while the session is idle.
+  refreshInterval: 60,
 };
 
 function injectSettings(settingsPath) {

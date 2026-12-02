@@ -30,14 +30,14 @@ describe('config', () => {
     const result = mergeConfig(null);
     assert.deepStrictEqual(result.secondLine, {
       enabled: true,
-      show: ['session', 'resets'],
+      show: ['session', 'plan', 'resets'],
     });
   });
 
   it('allows disabling secondLine', () => {
     const result = mergeConfig({ secondLine: { enabled: false } });
     assert.strictEqual(result.secondLine.enabled, false);
-    assert.deepStrictEqual(result.secondLine.show, ['session', 'resets']);
+    assert.deepStrictEqual(result.secondLine.show, ['session', 'plan', 'resets']);
   });
 
   it('allows overriding secondLine show list', () => {
@@ -49,6 +49,6 @@ describe('config', () => {
   it('preserves defaults when secondLine is absent', () => {
     const result = mergeConfig({ theme: 'minimal' });
     assert.strictEqual(result.secondLine.enabled, true);
-    assert.deepStrictEqual(result.secondLine.show, ['session', 'resets']);
+    assert.deepStrictEqual(result.secondLine.show, ['session', 'plan', 'resets']);
   });
 });

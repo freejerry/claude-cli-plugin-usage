@@ -2,7 +2,7 @@
 
 const { getTheme, ansi256Bg, ansi256Fg, reset, buildTransition } = require('./theme.js');
 const { formatResetDelta } = require('./format-duration.js');
-const { visibleLength, getTerminalWidth } = require('./width.js');
+const { visibleLength, getMaxLineWidth } = require('./width.js');
 
 function buildProgressBar(percent, width) {
   const filled = Math.round((percent / 100) * width);
@@ -24,10 +24,6 @@ function getRateLimitColor(percent, thresholds, theme) {
   return theme.textLight;
 }
 
-function hasRateLimits(plan) {
-  return plan !== 'free' && plan !== 'api';
-}
-
 // Reset countdown: bright so it reads at a glance, green once relief is under
 // an hour away. ponytail: fixed threshold, make it config if asked.
 function getResetColor(resetsAt, now, theme) {
@@ -41,7 +37,8 @@ function buildModelSegment(parsed, theme) {
 
 function buildGitSegment(parsed, theme) {
   if (!parsed.branch) return null;
-  return { text: `  ${parsed.branch} `, bg: theme.git, fg: theme.textLight };
+  // \ue0a0 = powerline branch glyph, kept as an escape so tools can't silently drop it.
+  return { text: ` \ue0a0 ${parsed.branch} `, bg: theme.git, fg: theme.textLight };
 }
 
 function buildContextSegment(parsed, config, theme) {
@@ -52,44 +49,48 @@ function buildContextSegment(parsed, config, theme) {
   return { text: ` ${bar} ${pct}% `, bg, fg: theme.textLight };
 }
 
-function buildRatelimitSegment(parsed, plan, config, theme) {
-  if (plan === 'api') {
-    if (parsed.costUsd == null) return null;
-    const cost = `$${parsed.costUsd.toFixed(2)}`;
-    return { text: ` 💰 ${cost} `, bg: theme.ratelimit, fg: theme.textLight };
+function rateLimitWindows(parsed) {
+  return [['5h', parsed.fiveHourPercent], ['7d', parsed.sevenDayPercent]]
+    .filter(([, percent]) => percent != null);
+}
+
+// Spend without any rate-limit window: the session is billed per use (API key
+// or similar), whatever subscription the stored login says.
+function isPayPerUse(parsed) {
+  return rateLimitWindows(parsed).length === 0 && parsed.costUsd > 0;
+}
+
+// Driven by what Claude Code sent, not by a guessed plan: each rate-limit
+// window can be absent on its own, and sessions with none are pay-per-use.
+function buildRatelimitSegment(parsed, config, theme) {
+  const windows = rateLimitWindows(parsed);
+  if (windows.length === 0) {
+    if (!isPayPerUse(parsed)) return null;
+    return { text: ` 💰 $${parsed.costUsd.toFixed(2)} `, bg: theme.ratelimit, fg: theme.textLight };
   }
-  if (!hasRateLimits(plan)) return null;
-  // Pro/Max — always show rate limits, use — as placeholder if not yet loaded
-  const fh = parsed.fiveHourPercent != null ? Math.round(parsed.fiveHourPercent) : '—';
-  const sd = parsed.sevenDayPercent != null ? Math.round(parsed.sevenDayPercent) : '—';
-  const fhColor = typeof fh === 'number'
-    ? ansi256Fg(getRateLimitColor(fh, config.ratelimit.thresholds, theme))
-    : '';
-  const sdColor = typeof sd === 'number'
-    ? ansi256Fg(getRateLimitColor(sd, config.ratelimit.thresholds, theme))
-    : '';
-  const rlReset = fhColor || sdColor ? ansi256Fg(theme.textLight) : '';
-  return {
-    text: ` ⚡ 5h ${fhColor}${fh}%${rlReset} │ 7d ${sdColor}${sd}%${rlReset} `,
-    bg: theme.ratelimit,
-    fg: theme.textLight,
-  };
+  const light = ansi256Fg(theme.textLight);
+  const text = windows.map(([label, percent]) => {
+    const pct = Math.round(percent);
+    const color = ansi256Fg(getRateLimitColor(pct, config.ratelimit.thresholds, theme));
+    return `${label} ${color}${pct}%${light}`;
+  }).join(' │ ');
+  return { text: ` ⚡ ${text} `, bg: theme.ratelimit, fg: theme.textLight };
 }
 
 const SEGMENT_BUILDERS = {
-  model: (parsed, _plan, _config, theme) => buildModelSegment(parsed, theme),
-  git: (parsed, _plan, _config, theme) => buildGitSegment(parsed, theme),
-  context: (parsed, _plan, config, theme) => buildContextSegment(parsed, config, theme),
-  ratelimit: (parsed, plan, config, theme) => buildRatelimitSegment(parsed, plan, config, theme),
+  model: (parsed, _config, theme) => buildModelSegment(parsed, theme),
+  git: (parsed, _config, theme) => buildGitSegment(parsed, theme),
+  context: buildContextSegment,
+  ratelimit: buildRatelimitSegment,
 };
 
-function renderFirstLine(parsed, plan, config, theme) {
+function renderFirstLine(parsed, config, theme) {
   const segments = [];
 
   for (const name of config.segments) {
     const builder = SEGMENT_BUILDERS[name];
     if (!builder) continue;
-    const seg = builder(parsed, plan, config, theme);
+    const seg = builder(parsed, config, theme);
     if (seg) segments.push(seg);
   }
 
@@ -114,11 +115,11 @@ function renderFirstLine(parsed, plan, config, theme) {
   let output = contentParts.join('');
 
   // Pad remaining width with last segment's bg, then trailing arrow
-  const termWidth = getTerminalWidth();
+  const maxWidth = getMaxLineWidth();
   const lastBg = segments[segments.length - 1].bg;
   // Trailing arrow: last segment bg → default terminal bg
   const trailingArrow = buildTransition(lastBg, null);
-  const remaining = termWidth - contentVisLen - visibleLength(trailingArrow);
+  const remaining = maxWidth - contentVisLen - visibleLength(trailingArrow);
   if (remaining > 0) {
     output += `${ansi256Bg(lastBg)}${' '.repeat(remaining)}`;
   }
@@ -127,7 +128,7 @@ function renderFirstLine(parsed, plan, config, theme) {
   return output;
 }
 
-function renderSecondLine(parsed, plan, config, theme, now) {
+function renderSecondLine(parsed, config, theme, now) {
   if (!config.secondLine?.enabled) return '';
   const show = config.secondLine.show || [];
   if (show.length === 0) return '';
@@ -140,7 +141,9 @@ function renderSecondLine(parsed, plan, config, theme, now) {
   for (const name of show) {
     if (name === 'session' && parsed.sessionName) {
       blocks.push(`📁 ${parsed.sessionName}`);
-    } else if (name === 'resets' && hasRateLimits(plan)) {
+    } else if (name === 'plan' && parsed.planName && !isPayPerUse(parsed)) {
+      blocks.push(`👤 ${parsed.planName}`);
+    } else if (name === 'resets') {
       const fiveHourDelta = formatResetDelta(parsed.fiveHourResetsAt, now);
       const sevenDayDelta = formatResetDelta(parsed.sevenDayResetsAt, now);
       const parts = [];
@@ -158,10 +161,10 @@ function renderSecondLine(parsed, plan, config, theme, now) {
   return `${text}${blocks.join(sep)}${reset()}`;
 }
 
-function render(parsed, plan, config, now = Math.floor(Date.now() / 1000)) {
+function render(parsed, config, now = Math.floor(Date.now() / 1000)) {
   const theme = getTheme(config.theme);
-  const first = renderFirstLine(parsed, plan, config, theme);
-  const second = renderSecondLine(parsed, plan, config, theme, now);
+  const first = renderFirstLine(parsed, config, theme);
+  const second = renderSecondLine(parsed, config, theme, now);
   if (!first && !second) return '';
   if (!second) return first;
   if (!first) return second;

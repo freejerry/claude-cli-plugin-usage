@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const { render, buildProgressBar, buildSegment } = require('../src/powerline.js');
 const { DEFAULT_CONFIG } = require('../src/config.js');
 const { getTheme } = require('../src/theme.js');
+const { visibleLength } = require('../src/width.js');
 
 const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -41,7 +42,7 @@ describe('powerline', () => {
   describe('render', () => {
     const theme = getTheme('default');
 
-    it('renders full powerline for Pro user', () => {
+    it('renders full powerline with both rate-limit windows', () => {
       const parsed = {
         modelName: 'Opus 4.6',
         branch: 'main',
@@ -53,7 +54,7 @@ describe('powerline', () => {
         sevenDayResetsAt: null,
         costUsd: null,
       };
-      const result = render(parsed, 'pro', DEFAULT_CONFIG);
+      const result = render(parsed, DEFAULT_CONFIG);
       assert.ok(result.includes('Opus 4.6'));
       assert.ok(result.includes('main'));
       assert.ok(result.includes('45%'));
@@ -73,12 +74,12 @@ describe('powerline', () => {
         sevenDayResetsAt: null,
         costUsd: null,
       };
-      const result = render(parsed, 'pro', DEFAULT_CONFIG);
+      const result = render(parsed, DEFAULT_CONFIG);
       assert.ok(result.includes('Sonnet 4.6'));
       assert.ok(!result.includes('\ue0a0'));
     });
 
-    it('shows cost instead of rate limits for API user', () => {
+    it('shows cost when no rate-limit window is present', () => {
       const parsed = {
         modelName: 'Opus 4.6',
         branch: 'dev',
@@ -90,12 +91,61 @@ describe('powerline', () => {
         sevenDayResetsAt: null,
         costUsd: 4.56,
       };
-      const result = render(parsed, 'api', DEFAULT_CONFIG);
+      const result = render(parsed, DEFAULT_CONFIG);
       assert.ok(result.includes('$4.56'));
       assert.ok(!result.includes('5h'));
     });
 
-    it('hides last segment for free user', () => {
+    it('shows only the windows that are present, no placeholder', () => {
+      const parsed = {
+        modelName: 'Fable 5.2',
+        branch: null,
+        contextPercent: 7,
+        contextWindowSize: 1000000,
+        fiveHourPercent: null,
+        sevenDayPercent: 21,
+        fiveHourResetsAt: null,
+        sevenDayResetsAt: null,
+        costUsd: 0.79,
+      };
+      const result = plain(render(parsed, DEFAULT_CONFIG));
+      assert.ok(result.includes('⚡ 7d 21% '));
+      assert.ok(!result.includes('5h'));
+      assert.ok(!result.includes('—'));
+      assert.ok(!result.includes('$'), 'rate limits win over cost');
+    });
+
+    it('shows cost, not empty rate limits, for a 1M-context session without rate limits', () => {
+      const parsed = {
+        modelName: 'Opus 5.5',
+        branch: null,
+        contextPercent: 7,
+        contextWindowSize: 1000000,
+        fiveHourPercent: null,
+        sevenDayPercent: null,
+        fiveHourResetsAt: null,
+        sevenDayResetsAt: null,
+        costUsd: 2.5,
+      };
+      const result = plain(render(parsed, DEFAULT_CONFIG));
+      assert.ok(result.includes('$2.50'));
+      assert.ok(!result.includes('5h') && !result.includes('7d'));
+    });
+
+    it('pads the first line to COLUMNS minus the 4 columns Claude Code reserves', () => {
+      const saved = process.env.COLUMNS;
+      process.env.COLUMNS = '120';
+      try {
+        const parsed = { modelName: 'Opus 5.5', contextPercent: 45, sevenDayPercent: 15 };
+        const [first] = render(parsed, DEFAULT_CONFIG).split('\n');
+        assert.strictEqual(visibleLength(first), 116);
+      } finally {
+        if (saved === undefined) delete process.env.COLUMNS;
+        else process.env.COLUMNS = saved;
+      }
+    });
+
+    it('hides last segment when there are no rate limits and no cost', () => {
       const parsed = {
         modelName: 'Sonnet 4.6',
         branch: 'main',
@@ -107,7 +157,7 @@ describe('powerline', () => {
         sevenDayResetsAt: null,
         costUsd: null,
       };
-      const result = render(parsed, 'free', DEFAULT_CONFIG);
+      const result = render(parsed, DEFAULT_CONFIG);
       assert.ok(result.includes('Sonnet 4.6'));
       assert.ok(result.includes('20%'));
       assert.ok(!result.includes('5h'));
@@ -127,7 +177,7 @@ describe('powerline', () => {
         costUsd: null,
       };
       const config = { ...DEFAULT_CONFIG, segments: ['context', 'model'] };
-      const result = render(parsed, 'pro', config);
+      const result = render(parsed, config);
       const ctxIdx = result.indexOf('50%');
       const modelIdx = result.indexOf('Opus 4.6');
       assert.ok(ctxIdx < modelIdx, 'context should appear before model');
@@ -146,7 +196,7 @@ describe('powerline', () => {
         costUsd: null,
         sessionName: 'mvp',
       };
-      const result = render(parsed, 'free', DEFAULT_CONFIG);
+      const result = render(parsed, DEFAULT_CONFIG);
       assert.ok(result.includes('\n'), 'output should contain a newline');
       assert.ok(result.includes('📁 mvp'), 'second line should show session');
     });
@@ -168,7 +218,7 @@ describe('powerline', () => {
         ...DEFAULT_CONFIG,
         secondLine: { enabled: false, show: ['session', 'resets'] },
       };
-      const result = render(parsed, 'free', config);
+      const result = render(parsed, config);
       assert.ok(!result.includes('\n'), 'output should not contain a newline');
       assert.ok(!result.includes('📁'), 'no session icon');
     });
@@ -186,11 +236,11 @@ describe('powerline', () => {
         costUsd: null,
         sessionName: null,
       };
-      const result = render(parsed, 'free', DEFAULT_CONFIG);
+      const result = render(parsed, DEFAULT_CONFIG);
       assert.ok(!result.includes('\n'), 'no newline when second line would be empty');
     });
 
-    it('renders second line with 5h and 7d countdown for Pro user', () => {
+    it('renders second line with 5h and 7d countdown', () => {
       const NOW = 1_700_000_000;
       const parsed = {
         modelName: 'Opus 4.6',
@@ -204,7 +254,7 @@ describe('powerline', () => {
         costUsd: null,
         sessionName: 'mvp',
       };
-      const result = render(parsed, 'pro', DEFAULT_CONFIG, NOW);
+      const result = render(parsed, DEFAULT_CONFIG, NOW);
       assert.ok(result.includes('📁 mvp'));
       assert.ok(plain(result).includes('↻ 5h 2h15m'));
       assert.ok(plain(result).includes('7d 3d12h'));
@@ -212,7 +262,33 @@ describe('powerline', () => {
       assert.ok(result.includes(`↻ 5h ${'\x1b[38;5;'}`));
     });
 
-    it('hides resets block for API plan', () => {
+    it('shows the plan name between session and resets', () => {
+      const NOW = 1_700_000_000;
+      const parsed = {
+        modelName: 'Fable 5.2',
+        sevenDayPercent: 21,
+        sevenDayResetsAt: NOW + 2 * 86400,
+        costUsd: 0.79,
+        sessionName: 'mvp',
+        planName: 'Ultra',
+      };
+      const second = plain(render(parsed, DEFAULT_CONFIG, NOW)).split('\n')[1];
+      assert.strictEqual(second, '📁 mvp │ 👤 Ultra │ ↻ 7d 2d0h');
+    });
+
+    it('shows the plan name before the first response, when nothing is billed yet', () => {
+      const parsed = { modelName: 'Fable 5.2', costUsd: 0, sessionName: 'mvp', planName: 'Ultra' };
+      assert.ok(plain(render(parsed, DEFAULT_CONFIG)).includes('📁 mvp │ 👤 Ultra'));
+    });
+
+    it('hides the plan name for a pay-per-use session (cost, no rate limits)', () => {
+      const parsed = { modelName: 'Opus 5.5', costUsd: 2.5, sessionName: 'mvp', planName: 'Ultra' };
+      const result = plain(render(parsed, DEFAULT_CONFIG));
+      assert.ok(result.includes('$2.50'));
+      assert.ok(!result.includes('Ultra'));
+    });
+
+    it('hides resets block when no rate-limit window is present', () => {
       const NOW = 1_700_000_000;
       const parsed = {
         modelName: 'Opus 4.6',
@@ -221,33 +297,14 @@ describe('powerline', () => {
         contextWindowSize: 200000,
         fiveHourPercent: null,
         sevenDayPercent: null,
-        fiveHourResetsAt: NOW + 3600,
-        sevenDayResetsAt: NOW + 86400,
+        fiveHourResetsAt: null,
+        sevenDayResetsAt: null,
         costUsd: 1.23,
         sessionName: 'mvp',
       };
-      const result = render(parsed, 'api', DEFAULT_CONFIG, NOW);
+      const result = render(parsed, DEFAULT_CONFIG, NOW);
       assert.ok(result.includes('📁 mvp'));
-      assert.ok(!result.includes('↻'), 'no reset icon for API plan');
-    });
-
-    it('hides resets block for free plan', () => {
-      const NOW = 1_700_000_000;
-      const parsed = {
-        modelName: 'Sonnet 4.6',
-        branch: 'main',
-        contextPercent: 20,
-        contextWindowSize: 200000,
-        fiveHourPercent: null,
-        sevenDayPercent: null,
-        fiveHourResetsAt: NOW + 3600,
-        sevenDayResetsAt: NOW + 86400,
-        costUsd: null,
-        sessionName: 'mvp',
-      };
-      const result = render(parsed, 'free', DEFAULT_CONFIG, NOW);
-      assert.ok(result.includes('📁 mvp'));
-      assert.ok(!result.includes('↻'));
+      assert.ok(!result.includes('↻'), 'no reset icon without rate limits');
     });
 
     it('shows only 7d when 5h resets_at is null', () => {
@@ -264,7 +321,7 @@ describe('powerline', () => {
         costUsd: null,
         sessionName: 'mvp',
       };
-      const result = render(parsed, 'pro', DEFAULT_CONFIG, NOW);
+      const result = render(parsed, DEFAULT_CONFIG, NOW);
       assert.ok(!result.includes('↻ 5h'), 'no 5h label in resets block');
       assert.ok(plain(result).includes('↻ 7d 2d0h'));
     });
@@ -283,7 +340,7 @@ describe('powerline', () => {
         costUsd: null,
         sessionName: 'mvp',
       };
-      const result = render(parsed, 'pro', DEFAULT_CONFIG, NOW);
+      const result = render(parsed, DEFAULT_CONFIG, NOW);
       assert.ok(plain(result).includes('5h —'));
     });
 
@@ -305,7 +362,7 @@ describe('powerline', () => {
         ...DEFAULT_CONFIG,
         secondLine: { enabled: true, show: ['resets'] },
       };
-      const result = render(parsed, 'pro', config, NOW);
+      const result = render(parsed, config, NOW);
       assert.ok(!result.includes('📁'), 'session hidden');
       assert.ok(result.includes('↻'), 'resets shown');
     });
@@ -324,7 +381,7 @@ describe('powerline', () => {
         sessionName: 'mvp',
       };
       const config = { ...DEFAULT_CONFIG, segments: [] };
-      const result = render(parsed, 'free', config);
+      const result = render(parsed, config);
       assert.ok(!result.startsWith('\n'), 'should not have leading newline');
       assert.ok(result.includes('📁 mvp'));
     });
